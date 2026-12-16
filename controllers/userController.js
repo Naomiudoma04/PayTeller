@@ -598,3 +598,153 @@ exports.resetPassword = async (req, res) => {
         });
     }
 };
+
+
+
+// 10. Get One User (My Profile)
+exports.getOne = async (req, res) => {
+    try {
+        const user = await userModel.findById(req.user.id)
+            .select('firstName middleName lastName email phoneNumber dob stateResidence residentialAddress gender status kycStatus wallet currency createdAt');
+
+        if (!user) {
+            return res.status(404).json({
+                message: 'User not found'
+            });
+        }
+
+        res.status(200).json({
+            message: 'User profile retrieved successfully',
+            data: user
+        });
+
+    } catch (error) {
+        res.status(500).json({
+            message: error.message
+        });
+    }
+};
+
+
+// 11. Get All Users (Admin Only)
+exports.getAll = async (req, res) => {
+    try {
+        const admin = await userModel.findById(req.user.id);
+
+        if (!admin || admin.role !== 'Admin') {
+            return res.status(403).json({
+                message: 'Access denied. Admin only.'
+            });
+        }
+
+        const users = await userModel.find()
+            .select('firstName lastName email phoneNumber role status kycStatus createdAt');
+
+        res.status(200).json({
+            message: 'All users retrieved successfully',
+            totalUsers: users.length,
+            data: users
+        });
+
+    } catch (error) {
+        res.status(500).json({
+            message: error.message
+        });
+    }
+};
+
+
+// 12. Update User Profile
+exports.updateUser = async (req, res) => {
+    try {
+        const { firstName, middleName, lastName, phoneNumber } = req.body;
+
+        const updates = {};
+
+        if (firstName !== undefined) {
+            updates.firstName = toTitleCase(firstName);
+        }
+
+        if (middleName !== undefined) {
+            updates.middleName = toTitleCase(middleName);
+        }
+
+        if (lastName !== undefined) {
+            updates.lastName = toTitleCase(lastName);
+        }
+
+        if (phoneNumber !== undefined) {
+            updates.phoneNumber = phoneNumber;
+        }
+
+        if (Object.keys(updates).length === 0) {
+            return res.status(400).json({
+                message: 'Please provide at least one field to update'
+            });
+        }
+
+        const user = await userModel.findByIdAndUpdate(
+            req.user.id,
+            updates,
+            {
+                new: true,
+                runValidators: true
+            }
+        ).select('firstName middleName lastName email phoneNumber');
+
+        if (!user) {
+            return res.status(404).json({
+                message: 'User not found'
+            });
+        }
+
+        res.status(200).json({
+            message: 'Profile updated successfully',
+            data: user
+        });
+
+    } catch (error) {
+        if (error.code === 11000) {
+            return res.status(400).json({
+                message: 'Phone number already exists'
+            });
+        }
+
+        res.status(500).json({
+            message: error.message
+        });
+    }
+};
+
+
+// 13. Delete User (Soft Delete)
+exports.deleteUser = async (req, res) => {
+    try {
+        const user = await userModel.findById(req.user.id);
+
+        if (!user) {
+            return res.status(404).json({
+                message: 'User not found'
+            });
+        }
+
+        if (user.status === 'Deleted') {
+            return res.status(400).json({
+                message: 'Account has already been deleted'
+            });
+        }
+
+        user.status = 'Deleted';
+
+        await user.save();
+
+        res.status(200).json({
+            message: 'Account deleted successfully'
+        });
+
+    } catch (error) {
+        res.status(500).json({
+            message: error.message
+        });
+    }
+};
