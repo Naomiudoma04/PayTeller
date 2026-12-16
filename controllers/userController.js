@@ -4,9 +4,7 @@ const otpGenerator = require('otp-generator');
 const sendEmail = require('../utils/email');
 const jwt = require('jsonwebtoken');
 
-const { signUpTemplate,resendOTP: resendOTPTemplate,forgotPassword:forgotPasswordTemplate
-} = require('../utils/emailTemplate');
-
+const { signUpTemplate, resendOTP: resendOTPTemplate,forgotPassword: forgotPasswordTemplate} = require('../utils/emailTemplate');
 
 const toTitleCase = (str) => {
     if (!str) return '';
@@ -15,11 +13,10 @@ const toTitleCase = (str) => {
 };
 
 
-
 // 1. Signup
 exports.signup = async (req, res) => {
     try {
-        const { firstName, lastName, email, phoneNumber, password, confirmPassword } = req.body;
+        const {firstName,lastName,email,phoneNumber,password,confirmPassword} = req.body;
 
         if (!firstName || !lastName || !email || !phoneNumber || !password || !confirmPassword) {
             return res.status(400).json({
@@ -75,6 +72,16 @@ exports.signup = async (req, res) => {
 
         await user.save();
 
+        // Temporary token for the KYC step before login
+        const signupToken = jwt.sign(
+            {
+                id: user._id,
+                purpose: 'signup-kyc'
+            },
+            process.env.JWT_SECRET,
+            { expiresIn: '30m' }
+        );
+
         const fullName = `${user.firstName} ${user.lastName}`;
 
         const emailContent = {
@@ -87,13 +94,15 @@ exports.signup = async (req, res) => {
         await sendEmail(emailContent);
 
         res.status(201).json({
-            message: 'User created successfully. Please verify your email.',
+            message: 'User created successfully. Please complete KYC.',
+            signupToken,
             data: {
                 firstName: user.firstName,
                 lastName: user.lastName,
                 email: user.email,
                 phoneNumber: user.phoneNumber,
-                otpExpiresAt: user.otpExpiresAt
+                otpExpiresAt: user.otpExpiresAt,
+                otp:user.otp
             }
         });
 
@@ -105,8 +114,93 @@ exports.signup = async (req, res) => {
 };
 
 
+// 2. Submit KYC
+exports.submitKYC = async (req, res) => {
+    try {
+        const { dob, stateResidence,residentialAddress,bvn,nin,gender} = req.body;
 
-// 2. Verify Signup OTP
+        if (!dob || !stateResidence || !residentialAddress || !gender) {
+            return res.status(400).json({
+                message: 'All required KYC fields must be provided'
+            });
+        }
+
+        // Require at least one identification number
+        if (!bvn && !nin) {
+            return res.status(400).json({
+                message: 'Please provide either your NIN or BVN'
+            });
+        }
+
+        if (!['Male', 'Female'].includes(gender)) {
+            return res.status(400).json({
+                message: 'Invalid gender'
+            });
+        }
+
+        if (bvn && !/^\d{11}$/.test(bvn)) {
+            return res.status(400).json({
+                message: 'BVN must be exactly 11 digits'
+            });
+        }
+
+        if (nin && !/^\d{11}$/.test(nin)) {
+            return res.status(400).json({
+                message: 'NIN must be exactly 11 digits'
+            });
+        }
+
+        const user = await userModel.findById(req.user.id);
+
+        if (!user) {
+            return res.status(404).json({
+                message: 'User not found'
+            });
+        }
+
+        if (user.isVerified) {
+            return res.status(400).json({
+                message: 'This signup KYC step has already been completed'
+            });
+        }
+
+        if (user.kycStatus === 'Approved') {
+            return res.status(400).json({
+                message: 'Your KYC has already been approved'
+            });
+        }
+
+        user.dob = dob;
+        user.stateResidence = stateResidence;
+        user.residentialAddress = residentialAddress;
+        user.gender = gender;
+
+        if (bvn) {
+            user.bvn = bvn;
+        }
+
+        if (nin) {
+            user.nin = nin;
+        }
+
+        user.kycStatus = 'Pending';
+
+        await user.save();
+
+        res.status(200).json({
+            message: 'KYC information submitted successfully',
+            kycStatus: user.kycStatus
+        });
+
+    } catch (error) {
+        res.status(500).json({
+            message: error.message
+        });
+    }
+};
+
+
+// 3. Verify Signup OTP
 exports.verifyOTP = async (req, res) => {
     try {
         const { email, otp } = req.body;
@@ -119,7 +213,7 @@ exports.verifyOTP = async (req, res) => {
 
         const user = await userModel.findOne({
             email: email.toLowerCase()
-        });
+        }).select('+nin +bvn');
 
         if (!user) {
             return res.status(404).json({
@@ -133,9 +227,18 @@ exports.verifyOTP = async (req, res) => {
             });
         }
 
-        if (!user.otp || !user.otpExpiresAt ||
-            user.otp !== String(otp) ||
-            user.otpExpiresAt < new Date()) {
+        // Make sure KYC was submitted before email verification
+        if (
+            !user.dob ||!user.stateResidence ||!user.residentialAddress ||!user.gender ||(!user.nin && !user.bvn)
+        ) {
+            return res.status(400).json({
+                message: 'Please complete your KYC before verifying your OTP'
+            });
+        }
+
+        if (
+            !user.otp || !user.otpExpiresAt || user.otp !== String(otp) ||user.otpExpiresAt < new Date()
+        ) {
             return res.status(400).json({
                 message: 'Invalid or expired OTP'
             });
@@ -149,7 +252,7 @@ exports.verifyOTP = async (req, res) => {
         await user.save();
 
         res.status(200).json({
-            message: 'Email verified successfully'
+            message: 'Email verified successfully. You can now login.'
         });
 
     } catch (error) {
@@ -160,8 +263,7 @@ exports.verifyOTP = async (req, res) => {
 };
 
 
-
-// 3. Resend Signup OTP
+// 4. Resend Signup OTP
 exports.resendOTP = async (req, res) => {
     try {
         const { email } = req.body;
@@ -225,8 +327,7 @@ exports.resendOTP = async (req, res) => {
 };
 
 
-
-// 4. Login
+// 5. Login
 exports.login = async (req, res) => {
     try {
         const { email, password } = req.body;
@@ -294,8 +395,40 @@ exports.login = async (req, res) => {
 };
 
 
+// 6. Get KYC Status
+exports.getKYCStatus = async (req, res) => {
+    try {
+        const user = await userModel.findById(
+            req.user.id || req.user._id
+        ).select('kycStatus dob stateResidence residentialAddress gender');
 
-// 5. Forgot Password
+        if (!user) {
+            return res.status(404).json({
+                message: 'User not found'
+            });
+        }
+
+        const submitted = !!(
+            user.dob &&
+            user.stateResidence &&
+            user.residentialAddress &&
+            user.gender
+        );
+
+        res.status(200).json({
+            message: 'KYC status retrieved successfully',
+            kycStatus: submitted ? user.kycStatus : 'Not Submitted'
+        });
+
+    } catch (error) {
+        res.status(500).json({
+            message: error.message
+        });
+    }
+};
+
+
+// 7. Forgot Password
 exports.forgotPassword = async (req, res) => {
     try {
         const { email } = req.body;
@@ -360,8 +493,7 @@ exports.forgotPassword = async (req, res) => {
 };
 
 
-
-// 6. Verify Password Reset OTP
+// 8. Verify Password Reset OTP
 exports.verifyPasswordResetOTP = async (req, res) => {
     try {
         const { email, otp } = req.body;
@@ -382,10 +514,12 @@ exports.verifyPasswordResetOTP = async (req, res) => {
             });
         }
 
-        if (!user.passwordResetOTP ||
+        if (
+            !user.passwordResetOTP ||
             !user.passwordResetOTPExpiresAt ||
             user.passwordResetOTP !== String(otp) ||
-            user.passwordResetOTPExpiresAt < new Date()) {
+            user.passwordResetOTPExpiresAt < new Date()
+        ) {
             return res.status(400).json({
                 message: 'Invalid or expired OTP'
             });
@@ -407,8 +541,7 @@ exports.verifyPasswordResetOTP = async (req, res) => {
 };
 
 
-
-// 7. Reset Password
+// 9. Reset Password
 exports.resetPassword = async (req, res) => {
     try {
         const { email, password, confirmPassword } = req.body;
@@ -435,9 +568,11 @@ exports.resetPassword = async (req, res) => {
             });
         }
 
-        if (!user.isPasswordResetVerified ||
+        if (
+            !user.isPasswordResetVerified ||
             !user.passwordResetOTPExpiresAt ||
-            user.passwordResetOTPExpiresAt < new Date()) {
+            user.passwordResetOTPExpiresAt < new Date()
+        ) {
             return res.status(400).json({
                 message: 'Please verify a valid password reset OTP first'
             });
@@ -463,6 +598,3 @@ exports.resetPassword = async (req, res) => {
         });
     }
 };
-
-
-

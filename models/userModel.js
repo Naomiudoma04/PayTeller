@@ -166,10 +166,12 @@ const userSchema = new mongoose.Schema({
 
     // Password Reset
     passwordResetOTP: {
-        type: String
+        type: String,
+         
     },
     passwordResetOTPExpiresAt: {
-        type: Date
+        type: Date,
+         
     },
     isPasswordResetVerified: {
         type: Boolean,
