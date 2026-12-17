@@ -16,9 +16,9 @@ const toTitleCase = (str) => {
 // 1. Signup
 exports.signup = async (req, res) => {
     try {
-        const {firstName,lastName,email,phoneNumber,password,confirmPassword} = req.body;
+        const { firstName,middleName, lastName, email, phoneNumber, password, confirmPassword } = req.body;
 
-        if (!firstName || !lastName || !email || !phoneNumber || !password || !confirmPassword) {
+        if (!firstName || !middleName || !lastName || !email || !phoneNumber || !password || !confirmPassword) {
             return res.status(400).json({
                 message: 'All fields are required'
             });
@@ -60,8 +60,9 @@ exports.signup = async (req, res) => {
 
         const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
-        const user = new userModel({
+        const data = new userModel({
             firstName: toTitleCase(firstName),
+            middleName: middleName ? toTitleCase(middleName) : undefined,
             lastName: toTitleCase(lastName),
             email: email.toLowerCase(),
             phoneNumber,
@@ -70,9 +71,8 @@ exports.signup = async (req, res) => {
             otpExpiresAt
         });
 
-        await user.save();
+        const user = await data.save();
 
-        // Temporary token for the KYC step before login
         const signupToken = jwt.sign(
             {
                 id: user._id,
@@ -98,11 +98,11 @@ exports.signup = async (req, res) => {
             signupToken,
             data: {
                 firstName: user.firstName,
+                middleName: user.middleName,
                 lastName: user.lastName,
                 email: user.email,
                 phoneNumber: user.phoneNumber,
-                otpExpiresAt: user.otpExpiresAt,
-                otp:user.otp
+                otpExpiresAt: user.otpExpiresAt
             }
         });
 

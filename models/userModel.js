@@ -40,8 +40,6 @@ const userSchema = new mongoose.Schema({
         required: true,
         unique: true
     },
-
-    // Wallet
     wallet: {
         type: Number,
         required: true,
@@ -52,8 +50,6 @@ const userSchema = new mongoose.Schema({
         required: true,
         default: 'NGN'
     },
-
-    // BVN
     bvn: {
         type: String,
         trim: true,
@@ -61,8 +57,6 @@ const userSchema = new mongoose.Schema({
         select: false,
         required: false
     },
-
-    // NIN
     nin: {
         type: String,
         trim: true,
@@ -82,8 +76,7 @@ const userSchema = new mongoose.Schema({
         enum: ['Active', 'Inactive', 'Suspended', 'Deleted'],
         default: 'Inactive'
     },
-    
-        role: {
+    role: {
         type: String,
         enum: ['User', 'Admin'],
         default: 'User'
@@ -95,8 +88,6 @@ const userSchema = new mongoose.Schema({
         enum: ['Pending', 'Approved', 'Rejected'],
         default: 'Pending'
     },
-
-    // Means of Identification
     meansOfIdentification: {
         type: [
             {
@@ -157,8 +148,6 @@ const userSchema = new mongoose.Schema({
         ],
         default: []
     },
-
-    // Email Verification
     isVerified: {
         type: Boolean,
         default: false
@@ -169,23 +158,16 @@ const userSchema = new mongoose.Schema({
     otpExpiresAt: {
         type: Date
     },
-
-    // Password Reset
     passwordResetOTP: {
-        type: String,
-         
+        type: String
     },
     passwordResetOTPExpiresAt: {
-        type: Date,
-         
+        type: Date
     },
     isPasswordResetVerified: {
         type: Boolean,
         default: false
     },
-
-    
-
     // Transaction PIN
     transactionPin: {
         type: String,
@@ -197,9 +179,5 @@ const userSchema = new mongoose.Schema({
 });
 
 const userModel = mongoose.model('Users', userSchema);
-
-// table name in SQL = collection here
-// column in SQL = fields here
-// records in SQL = documents here
 
 module.exports = userModel;

@@ -6,10 +6,15 @@ const client = new BrevoClient({
 
 const sendEmail = async (content) => {
     try {
+        const senderEmail = process.env.BREVO_EMAIL || process.env.BREVO_API_EMAIL;
+        if (!senderEmail) {
+            throw new Error('Missing sender email: set BREVO_EMAIL in the environment.');
+        }
+
         const response = await client.transactionalEmails.sendTransacEmail({
             sender: {
                 name: 'PayTeller',
-                email: process.env.BREVO_API_EMAIL
+                email: senderEmail
             },
 
             subject: content.subject,

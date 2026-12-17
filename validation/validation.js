@@ -59,6 +59,7 @@ const otpRule = Joi.string()
 
 const signupSchema = Joi.object({
     firstName: Joi.string().trim().min(2).max(50).required(),
+    middleName: Joi.string().trim().min(2).max(50).required(),
     lastName: Joi.string().trim().min(2).max(50).required(),
     email: emailRule,
     phoneNumber: phoneRule.required(),
