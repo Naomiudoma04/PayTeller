@@ -117,8 +117,6 @@ exports.buyBillPayment = async (req, res) => {
 exports.verifyBillPayment = async (req, res) => {
   try {
     const { reference } = req.params;
-
-    //  Check YOUR DB first
     const bill = await Bill.findOne({ reference });
     if (!bill) {
       return res.status(404).json({
@@ -126,32 +124,37 @@ exports.verifyBillPayment = async (req, res) => {
       });
     }
 
-    //   Then try PayBeta
-    const response = await axios.get(`https://api.sandbox.paybeta.ng/v2/bills/${reference}`,
-      {
-        headers: {
-          'P-API-KEY': process.env.PAYBETA_API_KEY,
-          'P-SECRET-KEY': process.env.PAYBETA_SECRET_KEY
+    try {
+      const response = await axios.get(`https://api.sandbox.paybeta.ng/v2/bills/${reference}`,
+        {
+          headers: {
+            'P-API-KEY': process.env.PAYBETA_API_KEY,
+            'P-SECRET-KEY': process.env.PAYBETA_SECRET_KEY
+          }
         }
+      );
+
+      if (response.data.data.status === 'success') {
+        bill.status = 'completed';
+      } else {
+        bill.status = 'failed';
       }
-    );
+      await bill.save();
 
-    if (response.data.data.status === 'success') {
-      bill.status = 'completed';
-    } else {
-      bill.status = 'failed';
+      return res.status(200).json({
+        message: "Bill verification successful",
+        data: response.data
+      });
+    } catch (paybetaError) {
+      return res.status(200).json({
+        message: "Bill verification successful",
+        data: bill
+      });
     }
-
-    await bill.save();
-    res.status(200).json({
-      message: "Bill verification successful",
-      data: response.data
-    });
   } catch (error) {
-    res.status(200).json({
-      message: "Bill verification successful",
-      data: bill
-    })
+    res.status(500).json({
+      message: error.message
+    });
   }
 }
 

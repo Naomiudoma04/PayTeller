@@ -1,10 +1,11 @@
-cloudinary = require('cloudinary')
+const cloudinary = require('cloudinary').v2
 
-cloudinary.config({ 
-        cloud_name: process.env.C_CloudName, 
-        api_key: process.env.C_ApiKey, 
-        api_secret: process.env.C_ApiSecret // Click 'View API Keys' above to copy your API secret
-    });
-    
+cloudinary.config({
+     cloud_name: process.env.CLOUDINARY_CLOUDNAME,
+    api_key: process.env.CLOUDINARY_API_KEY,
+    api_secret: process.env.CLOUDINARY_API_SECRET
+})
 
-    module.exports = cloudinary
+
+
+module.exports = cloudinary
