@@ -82,6 +82,12 @@ const userSchema = new mongoose.Schema({
         enum: ['Active', 'Inactive', 'Suspended', 'Deleted'],
         default: 'Inactive'
     },
+    
+        role: {
+        type: String,
+        enum: ['User', 'Admin'],
+        default: 'User'
+    },
 
     // KYC Status
     kycStatus: {
@@ -166,15 +172,19 @@ const userSchema = new mongoose.Schema({
 
     // Password Reset
     passwordResetOTP: {
-        type: String
+        type: String,
+         
     },
     passwordResetOTPExpiresAt: {
-        type: Date
+        type: Date,
+         
     },
     isPasswordResetVerified: {
         type: Boolean,
         default: false
     },
+
+    
 
     // Transaction PIN
     transactionPin: {
