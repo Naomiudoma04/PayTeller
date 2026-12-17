@@ -19,9 +19,9 @@ const toTitleCase = (str) => {
 // 1. Signup
 exports.signup = async (req, res) => {
     try {
-        const { firstName, lastName, email, phoneNumber, password, confirmPassword } = req.body;
+        const { firstName,middleName, lastName, email, phoneNumber, password, confirmPassword } = req.body;
 
-        if (!firstName || !lastName || !email || !phoneNumber || !password || !confirmPassword) {
+        if (!firstName || !middleName || !lastName || !email || !phoneNumber || !password || !confirmPassword) {
             return res.status(400).json({
                 message: 'All fields are required'
             });
@@ -63,7 +63,7 @@ exports.signup = async (req, res) => {
 
         const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
-        const user = new userModel({
+        const data = new userModel({
             firstName: toTitleCase(firstName),
             lastName: toTitleCase(lastName),
             email: email.toLowerCase(),
@@ -73,7 +73,7 @@ exports.signup = async (req, res) => {
             otpExpiresAt
         });
 
-        await user.save();
+        const user = await userModel.create(data);
 
         const fullName = `${user.firstName} ${user.lastName}`;
 
@@ -88,13 +88,7 @@ exports.signup = async (req, res) => {
 
         res.status(201).json({
             message: 'User created successfully. Please verify your email.',
-            data: {
-                firstName: user.firstName,
-                lastName: user.lastName,
-                email: user.email,
-                phoneNumber: user.phoneNumber,
-                otpExpiresAt: user.otpExpiresAt
-            }
+            data: user
         });
 
     } catch (error) {
