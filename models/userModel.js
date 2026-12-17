@@ -76,6 +76,13 @@ const userSchema = new mongoose.Schema({
         enum: ['Active', 'Inactive', 'Suspended', 'Deleted'],
         default: 'Inactive'
     },
+    role: {
+        type: String,
+        enum: ['User', 'Admin'],
+        default: 'User'
+    },
+
+    // KYC Status
     kycStatus: {
         type: String,
         enum: ['Pending', 'Approved', 'Rejected'],
@@ -161,6 +168,7 @@ const userSchema = new mongoose.Schema({
         type: Boolean,
         default: false
     },
+    // Transaction PIN
     transactionPin: {
         type: String,
         select: false
