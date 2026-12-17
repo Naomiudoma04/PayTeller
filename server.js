@@ -4,6 +4,7 @@ require('./database/database')
 
 const app = express()
 app.use(express.json())
+app.use('/bills', require('./routes/billRouter'));
 
 const PORT = process.env.PORT
 
