@@ -41,18 +41,23 @@ const userSchema = new mongoose.Schema({
         unique: true
     },
 
-    // Wallet
-    wallet: {
-        type: Number,
-        required: true,
-        default: 0
-    },
-    currency: {
-        type: String,
-        required: true,
-        default: 'NGN'
-    },
-
+   
+// Wallet
+accountNumber: {
+    type: String,
+    unique: true,
+    sparse: true
+},
+wallet: {
+    type: Number,
+    required: true,
+    default: 0
+},
+currency: {
+    type: String,
+    required: true,
+    default: 'NGN'
+},
     // BVN
     bvn: {
         type: String,
@@ -97,35 +102,6 @@ const userSchema = new mongoose.Schema({
     },
 
     // Means of Identification
-    meansOfIdentification: {
-        type: [
-            {
-                idType: {
-                    type: String,
-                    enum: ['NIN_SLIP', 'VOTERS_CARD', 'DRIVERS_LICENSE', 'PASSPORT'],
-                    required: true
-                },
-                imageUrl: {
-                    type: String,
-                    required: true
-                },
-                imageId: {
-                    type: String,
-                    required: true
-                },
-                status: {
-                    type: String,
-                    enum: ['PENDING', 'APPROVED', 'REJECTED'],
-                    default: 'PENDING'
-                },
-                uploadedAt: {
-                    type: Date,
-                    default: Date.now
-                }
-            }
-        ],
-        default: []
-    },
 
     // Documents
     documents: {

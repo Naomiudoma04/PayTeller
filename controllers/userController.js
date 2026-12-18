@@ -1,10 +1,16 @@
+
 const userModel = require('../models/userModel');
 const bcrypt = require('bcrypt');
 const otpGenerator = require('otp-generator');
 const sendEmail = require('../utils/email');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 
-const { signUpTemplate, resendOTP: resendOTPTemplate,forgotPassword: forgotPasswordTemplate} = require('../utils/emailTemplate');
+const {
+    signUpTemplate,
+    resendOTP: resendOTPTemplate,
+    forgotPassword: forgotPasswordTemplate
+} = require('../utils/emailTemplate');
 
 const toTitleCase = (str) => {
     if (!str) return '';
@@ -13,10 +19,37 @@ const toTitleCase = (str) => {
 };
 
 
+// Generate Account Number
+const generateAccountNumber = async () => {
+    let accountNumber;
+    let existingAccount;
+
+    do {
+        accountNumber = String(
+            crypto.randomInt(1000000000, 10000000000)
+        );
+
+        existingAccount = await userModel.findOne({
+            accountNumber: accountNumber
+        });
+
+    } while (existingAccount);
+
+    return accountNumber;
+};
+
+
 // 1. Signup
 exports.signup = async (req, res) => {
     try {
-        const {firstName,lastName,email,phoneNumber,password,confirmPassword} = req.body;
+        const {
+            firstName,
+            lastName,
+            email,
+            phoneNumber,
+            password,
+            confirmPassword
+        } = req.body;
 
         if (!firstName || !lastName || !email || !phoneNumber || !password || !confirmPassword) {
             return res.status(400).json({
@@ -40,7 +73,9 @@ exports.signup = async (req, res) => {
             });
         }
 
-        const phoneExist = await userModel.findOne({ phoneNumber });
+        const phoneExist = await userModel.findOne({
+            phoneNumber
+        });
 
         if (phoneExist) {
             return res.status(400).json({
@@ -60,19 +95,21 @@ exports.signup = async (req, res) => {
 
         const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
+        const accountNumber = await generateAccountNumber();
+
         const user = new userModel({
             firstName: toTitleCase(firstName),
             lastName: toTitleCase(lastName),
             email: email.toLowerCase(),
             phoneNumber,
             password: hashedPassword,
+            accountNumber,
             otp,
             otpExpiresAt
         });
 
         await user.save();
 
-        // Temporary token for the KYC step before login
         const signupToken = jwt.sign(
             {
                 id: user._id,
@@ -101,12 +138,18 @@ exports.signup = async (req, res) => {
                 lastName: user.lastName,
                 email: user.email,
                 phoneNumber: user.phoneNumber,
-                otpExpiresAt: user.otpExpiresAt,
-                otp:user.otp
+                accountNumber: user.accountNumber,
+                otpExpiresAt: user.otpExpiresAt
             }
         });
 
     } catch (error) {
+        if (error.code === 11000) {
+            return res.status(400).json({
+                message: 'An account detail already exists. Please try again.'
+            });
+        }
+
         res.status(500).json({
             message: error.message
         });
@@ -117,7 +160,7 @@ exports.signup = async (req, res) => {
 // 2. Submit KYC
 exports.submitKYC = async (req, res) => {
     try {
-        const { dob, stateResidence,residentialAddress,bvn,nin,gender} = req.body;
+        const { dob, stateResidence, residentialAddress, bvn, nin, gender } = req.body;
 
         if (!dob || !stateResidence || !residentialAddress || !gender) {
             return res.status(400).json({
@@ -125,7 +168,6 @@ exports.submitKYC = async (req, res) => {
             });
         }
 
-        // Require at least one identification number
         if (!bvn && !nin) {
             return res.status(400).json({
                 message: 'Please provide either your NIN or BVN'
@@ -227,9 +269,12 @@ exports.verifyOTP = async (req, res) => {
             });
         }
 
-        // Make sure KYC was submitted before email verification
         if (
-            !user.dob ||!user.stateResidence ||!user.residentialAddress ||!user.gender ||(!user.nin && !user.bvn)
+            !user.dob ||
+            !user.stateResidence ||
+            !user.residentialAddress ||
+            !user.gender ||
+            (!user.nin && !user.bvn)
         ) {
             return res.status(400).json({
                 message: 'Please complete your KYC before verifying your OTP'
@@ -237,7 +282,10 @@ exports.verifyOTP = async (req, res) => {
         }
 
         if (
-            !user.otp || !user.otpExpiresAt || user.otp !== String(otp) ||user.otpExpiresAt < new Date()
+            !user.otp ||
+            !user.otpExpiresAt ||
+            user.otp !== String(otp) ||
+            user.otpExpiresAt < new Date()
         ) {
             return res.status(400).json({
                 message: 'Invalid or expired OTP'
@@ -383,7 +431,8 @@ exports.login = async (req, res) => {
             data: {
                 fullName: user.firstName + ' ' + user.lastName,
                 email: user.email,
-                phoneNumber: user.phoneNumber
+                phoneNumber: user.phoneNumber,
+                accountNumber: user.accountNumber
             }
         });
 
@@ -400,7 +449,7 @@ exports.getKYCStatus = async (req, res) => {
     try {
         const user = await userModel.findById(
             req.user.id || req.user._id
-        ).select('kycStatus dob stateResidence residentialAddress gender');
+        ).select('kycStatus dob stateResidence residentialAddress gender +bvn +nin');
 
         if (!user) {
             return res.status(404).json({
@@ -412,7 +461,8 @@ exports.getKYCStatus = async (req, res) => {
             user.dob &&
             user.stateResidence &&
             user.residentialAddress &&
-            user.gender
+            user.gender &&
+            (user.bvn || user.nin)
         );
 
         res.status(200).json({
@@ -600,12 +650,11 @@ exports.resetPassword = async (req, res) => {
 };
 
 
-
 // 10. Get One User (My Profile)
 exports.getOne = async (req, res) => {
     try {
         const user = await userModel.findById(req.user.id)
-            .select('firstName middleName lastName email phoneNumber dob stateResidence residentialAddress gender status kycStatus wallet currency createdAt');
+            .select('firstName middleName lastName email phoneNumber accountNumber dob stateResidence residentialAddress gender status kycStatus wallet currency createdAt');
 
         if (!user) {
             return res.status(404).json({
@@ -638,7 +687,7 @@ exports.getAll = async (req, res) => {
         }
 
         const users = await userModel.find()
-            .select('firstName lastName email phoneNumber role status kycStatus createdAt');
+            .select('firstName lastName email phoneNumber accountNumber role status kycStatus createdAt');
 
         res.status(200).json({
             message: 'All users retrieved successfully',
