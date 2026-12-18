@@ -29,7 +29,7 @@ exports.authenticate = async (req, res, next) => {
             });
         }
 
-        req.user = decodedToken;
+        req.user = { ...decodedToken, _id: user._id };
         next();
 
     } catch (error) {

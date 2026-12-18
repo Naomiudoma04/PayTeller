@@ -2,6 +2,7 @@ require('dotenv').config()
 const express = require('express')
 require('./database/database')
 const userRouter = require('./routes/userRouter')
+const transactionRouter = require('./routes/transactionRouter')
 const cors = require('cors')
 // cors is to give permission to your frontend to enable them make an api call
 const morgan = require('morgan')
@@ -16,6 +17,8 @@ app.use(cors({
 }))
 app.use(morgan())
 // morgan too needs to be closed to the express.json. its a logger,showing the endpoints, when its called nd what method was used in calling
+app.use(userRouter)
+app.use(transactionRouter)
 app.use(userRouter) 
 
 const PORT = process.env.PORT

@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const axios = require('axios');
 const mongoose = require('mongoose');
-const bcrypt = require('bcryptjs'); 
+const bcrypt = require('bcrypt'); 
 const User = require('../models/userModel');
 const Transaction = require('../models/transactionModel');
 
@@ -12,55 +12,70 @@ const koraHeaders = {
 };
 
 
-exports.getWallet = async (req, res) => {
+exports.fundWallet = async (req, res) => {
   try {
-    const userId = req.user._id;
-    const user = await User.findById(userId).select('walletBalance currency virtualAccount');
-    if (!user) return res.status(404).json({
-         message: 'User not found' 
-        });
+    const user = await User.findById(req.user._id).select('+bvn +nin');
+    if (!user) return res.status(404).json({ message: 'User not found' });
 
-   
-    const now = new Date();
-    const startOfMonthWAT = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, -1, 0, 0, 0));
-transactionSchema.index({ userId: 1, flow: 1, status: 1, createdAt: -1 });
+    // If user already has a virtual account, return it immediately
+    if (user.virtualAccount?.accountNumber) {
+      return res.status(200).json({
+        message: 'Transfer to your dedicated account to fund your wallet',
+        data: user.virtualAccount
+      });
+    }
 
+    // Korapay requires BVN to create a virtual account
+    if (!user.bvn) {
+      return res.status(400).json({
+        message: 'BVN is required before generating a funding bank account'
+      });
+    }
 
-    const spendAgg = await Transaction.aggregate([
-      {
-        $match: {
-          userId: new mongoose.Types.ObjectId(userId),
-          flow: 'DEBIT',
-          status: 'SUCCESS',
-          createdAt: { $gte: startOfMonth }
-        }
+    const fullName = [user.firstName, user.lastName].filter(Boolean).join(' ');
+    const accountReference = `VBA_${user._id}_${Date.now()}`;
+
+    const payload = {
+      account_name: fullName,
+      account_reference: accountReference,
+      permanent: true,
+      bank_code: process.env.NODE_ENV === 'production' ? '035' : '000', // '000' for Korapay sandbox
+      customer: {
+        name: fullName,
+        email: user.email
       },
-      {
-        $group: {
-          _id: null,
-          totalMonthlySpend: { $sum: '$amount' }
-        }
+      kyc: {
+        bvn: user.bvn,
+        ...(user.nin && { nin: user.nin })
       }
-    ]);
+    };
 
-    const monthlySpendKobo = spendAgg[0]?.totalMonthlySpend || 0;
+    const koraRes = await axios.post(
+      'https://api.korapay.com/merchant/api/v1/virtual-bank-account',
+      payload,
+      { headers: koraHeaders }
+    );
 
-    return res.status(200).json({
-      message: 'Wallet retrieved successfully',
-      data: {
-        currency: user.currency || 'NGN',
-        balance: user.walletBalance / 100,
-        balanceInKobo: user.walletBalance,
-        monthlySpend: monthlySpendKobo / 100,
-        monthlySpendInKobo: monthlySpendKobo,
-        virtualAccount: user.virtualAccount || null
-      }
+    const vba = koraRes.data.data;
+
+    user.virtualAccount = {
+      bankName: vba.bank_name,
+      accountNumber: vba.account_number,
+      accountName: vba.account_name,
+      accountReference: vba.account_reference
+    };
+    await user.save();
+
+    return res.status(201).json({
+      message: 'Virtual bank account generated successfully',
+      data: user.virtualAccount
     });
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    return res.status(500).json({
+      message: error.response?.data?.message || error.message
+    });
   }
 };
-
 
 exports.addMoney = async (req, res) => {
   try {
@@ -78,6 +93,52 @@ exports.addMoney = async (req, res) => {
     return res.status(200).json({
       message: 'Transfer to your dedicated account below to fund your wallet',
       data: user.virtualAccount
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+};
+
+exports.getWallet = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const user = await User.findById(userId).select('wallet currency');
+    if (!user) return res.status(404).json({
+         message: 'User not found' 
+        });
+
+    const now = new Date();
+    const startOfMonthWAT = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, -1, 0, 0, 0));
+
+    const spendAgg = await Transaction.aggregate([
+      {
+        $match: {
+          userId,
+          flow: 'Debit',
+          status: 'Success',
+          createdAt: { $gte: startOfMonthWAT }
+        }
+      },
+      {
+        $group: {
+          _id: null,
+          totalMonthlySpend: { $sum: '$amount' }
+        }
+      }
+    ]);
+
+    const monthlySpendKobo = spendAgg[0]?.totalMonthlySpend || 0;
+
+    return res.status(200).json({
+      message: 'Wallet retrieved successfully',
+      data: {
+        currency: user.currency || 'NGN',
+        balance: user.wallet,
+        balanceInKobo: Math.round(user.wallet * 100),
+        monthlySpend: monthlySpendKobo / 100,
+        monthlySpendInKobo: monthlySpendKobo,
+        virtualAccount: null
+      }
     });
   } catch (error) {
     return res.status(500).json({ message: error.message });
@@ -286,7 +347,9 @@ exports.sendMoney = async (req, res) => {
         message: error.response?.data?.message || error.message
     });
   }; 
-  
+
+};
+
 exports.resolveAccount = async (req, res) => {
   try {
     const { bankCode, accountNumber } = req.body;
@@ -380,17 +443,21 @@ exports.getOneTransaction = async (req, res) => {
     };
     
 exports.beneficiaries = async (req, res) => {
-try {
-const user = await User.findById(req.user._id).select('beneficiaries');
-if (!user) return res.status(404).json({ message: 'User not found' });
-return res.status(200).json({
-message: 'Beneficiaries retrieved successfully',
-data: user.beneficiaries
-});
-} catch (error) {
-return res.status(500).json({ message: error.message });
-}
-};
+    try {
+        const user = await User.findById(req.user._id).select('beneficiaries');
+        if (!user) return res.status(404).json({ 
+            message: 'User not found' 
+        });
+        return res.status(200).json({
+            message: 'Beneficiaries retrieved successfully',
+            data: user.beneficiaries
+        });
+    } catch (error) {
+        return res.status(500).json({ 
+            message: error.message 
+        });
+        }
+    };
 
 exports.addBeneficiary = async (req, res) => {
     try {
@@ -431,43 +498,59 @@ exports.addBeneficiary = async (req, res) => {
     };
     
 exports.updateBeneficiary = async (req, res) => {
-try {
-const { id } = req.params;
-const { nickname, accountName } = req.body;
-const user = await User.findById(req.user._id);
-if (!user) return res.status(404).json({ message: 'User not found' });
-const beneficiary = user.beneficiaries.id(id);
-if (!beneficiary) {
-return res.status(404).json({ message: 'Beneficiary not found' });
-}
-if (nickname !== undefined) beneficiary.nickname = nickname;
-if (accountName !== undefined) beneficiary.accountName = accountName;
-await user.save();
-return res.status(200).json({
-message: 'Beneficiary updated successfully',
-data: beneficiary
-});
-} catch (error) {
-return res.status(500).json({ message: error.message });
-}
-};
+    try {
+        const { id } = req.params;
+        const { nickname, accountName } = req.body;
+        const user = await User.findById(req.user._id);
+        if (!user) return res.status(404).json({ 
+            message: 'User not found'
+         });
+        const beneficiary = user.beneficiaries.id(id);
+        if (!beneficiary) {
+            return res.status(404).json({ 
+                message: 'Beneficiary not found'
+            });
+            }
+        if (nickname !== undefined) beneficiary.nickname = nickname;
+        if (accountName !== undefined) beneficiary.accountName = accountName;
+        
+        await user.save();
+        
+        return res.status(200).json({
+            message: 'Beneficiary updated successfully',
+            data: beneficiary
+        });
+    } catch (error) {
+         return res.status(500).json({ 
+            message: error.message
+             });
+        }
+    };
 
 exports.deleteBeneficiary = async (req, res) => {
-try {
-const { id } = req.params;
-const user = await User.findById(req.user._id);
-if (!user) return res.status(404).json({ message: 'User not found' });
-const beneficiary = user.beneficiaries.id(id);
-if (!beneficiary) {
-return res.status(404).json({ message: 'Beneficiary not found' });
-}
-user.beneficiaries.pull(id);
-await user.save();
-return res.status(200).json({
-message: 'Beneficiary deleted successfully'
-});
-} catch (error) {
-return res.status(500).json({ message: error.message });
-}
-}
-}
+    try {
+        const { id } = req.params;
+        const user = await User.findById(req.user._id);
+        if (!user) return res.status(404).json({ 
+            message: 'User not found'
+         });
+        const beneficiary = user.beneficiaries.id(id);
+        if (!beneficiary) {
+            return res.status(404).json({ 
+                message: 'Beneficiary not found'
+            });
+            }
+            
+        user.beneficiaries.pull(id);
+        await user.save();
+        
+        return res.status(200).json({
+        message: 'Beneficiary deleted successfully'
+        });
+    } catch (error) {
+        return res.status(500).json({ 
+            message: error.message
+        });
+        }
+    }
+

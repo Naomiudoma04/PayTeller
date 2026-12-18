@@ -92,6 +92,8 @@ exports.signup = async (req, res) => {
         };
 
         await sendEmail(emailContent);
+        console.log(otp);
+        
 
         res.status(201).json({
             message: 'User created successfully. Please complete KYC.',
@@ -296,7 +298,8 @@ exports.resendOTP = async (req, res) => {
             specialChars: false,
             digits: true
         });
-
+       
+        
         const otpExpiresAt = new Date(Date.now() + 5 * 60 * 1000);
 
         user.otp = otp;
@@ -314,6 +317,7 @@ exports.resendOTP = async (req, res) => {
         };
 
         await sendEmail(emailContent);
+         console.log(user.otp);
 
         res.status(200).json({
             message: 'New OTP sent successfully'

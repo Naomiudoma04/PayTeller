@@ -88,65 +88,24 @@ const userSchema = new mongoose.Schema({
         enum: ['Pending', 'Approved', 'Rejected'],
         default: 'Pending'
     },
-    meansOfIdentification: {
-        type: [
-            {
-                idType: {
-                    type: String,
-                    enum: ['NIN_SLIP', 'VOTERS_CARD', 'DRIVERS_LICENSE', 'PASSPORT'],
-                    required: true
-                },
-                imageUrl: {
-                    type: String,
-                    required: true
-                },
-                imageId: {
-                    type: String,
-                    required: true
-                },
-                status: {
-                    type: String,
-                    enum: ['PENDING', 'APPROVED', 'REJECTED'],
-                    default: 'PENDING'
-                },
-                uploadedAt: {
-                    type: Date,
-                    default: Date.now
-                }
-            }
-        ],
-        default: []
-    },
-
-    // Documents
-    documents: {
-        type: [
-            {
-                docType: {
-                    type: String,
-                    enum: ['UTILITY_BILL', 'BANK_STATEMENT', 'CAC_CERT', 'OTHER'],
-                    required: true
-                },
-                imageUrl: {
-                    type: String,
-                    required: true
-                },
-                imageId: {
-                    type: String,
-                    required: true
-                },
-                status: {
-                    type: String,
-                    enum: ['PENDING', 'APPROVED', 'REJECTED'],
-                    default: 'PENDING'
-                },
-                uploadedAt: {
-                    type: Date,
-                    default: Date.now
-                }
-            }
-        ],
-        default: []
+    virtualAccount: {
+        bankName: { 
+            type: String, 
+            trim: true 
+        }, 
+        accountNumber: { 
+            type: String, 
+            trim: true 
+        },  
+        accountName: { 
+            type: String, 
+            trim: true
+         },  
+        accountReference: { 
+            type: String, 
+            trim: true, 
+            index: true 
+        }
     },
     isVerified: {
         type: Boolean,
