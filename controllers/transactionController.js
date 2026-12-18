@@ -156,78 +156,106 @@ exports.getWallet = async (req, res) => {
 };
 
 exports.paymentWebhook = async (req, res) => {
+  const { event, data } = req.body || {};
+
   try {
     const signature = req.headers['x-korapay-signature'];
+    if (!signature || !data || !process.env.KORA_SECRET) {
+      return res.status(400).json({ message: 'Invalid webhook request' });
+    }
+
     const hash = crypto
       .createHmac('sha256', process.env.KORA_SECRET)
-      .update(JSON.stringify(req.body.data))
+      .update(JSON.stringify(data))
       .digest('hex');
+    const providedSignature = Buffer.from(signature, 'hex');
+    const expectedSignature = Buffer.from(hash, 'hex');
 
-    if (signature !== hash) {
+    if (providedSignature.length !== expectedSignature.length ||
+        !crypto.timingSafeEqual(providedSignature, expectedSignature)) {
       return res.status(401).json({ message: 'Invalid signature' });
     }
 
-    const { event, data } = req.body;
-
-    if (event === 'charge.success') {
-      const existingTx = await Transaction.findOne({ reference: data.reference });
-      if (existingTx) {
-        return res.status(200).json({ 
-            message: 'Already processed' 
-        });
-      }
-
-      const virtualAcct = data.virtual_bank_account_details?.virtual_bank_account;
-      const user = await User.findOne({
-        $or: [
-          { 'virtualAccount.accountReference': virtualAcct?.account_reference },
-          { 'virtualAccount.accountNumber': virtualAcct?.account_number }
-        ]
-      });
-
-      if (!user) {
-        return res.status(200).json({ 
-            message: 'User not found for virtual account' 
-        });
-      }
-
-      const amountInKobo = Math.round(Number(data.amount) * 100);
-      if (!Number.isFinite(amountInKobo) || amountInKobo <= 0) {
-        return res.status(400).json({ message: 'Invalid funding amount' });
-      }
-
-      const balanceBefore = user.walletBalance ?? Math.round((user.wallet || 0) * 100);
-      user.walletBalance = balanceBefore + amountInKobo;
-      const balanceAfter = user.walletBalance;
-      const payer = data.virtual_bank_account_details?.payer_bank_account;
-
-      await user.save();
-      await Transaction.create({
-        userId: user._id,
-        reference: data.reference,
-        providerReference: data.payment_reference,
-        category: 'Funding',
-        flow: 'Credit',
-        amount: amountInKobo,
-        balanceBefore,
-        balanceAfter,
-        status: 'Success',
-        narration: data.narration || `Wallet funding from ${payer?.account_name || 'Bank Transfer'}`,
-        metaData: {
-          funding: {
-            channel: 'Virtual_Account',
-            senderName: payer?.account_name,
-            senderAccountNumber: payer?.account_number,
-            senderBankName: payer?.bank_name
-          }
-        }
-      });
+    if (event !== 'charge.success' || data.status !== 'success') {
+      return res.status(200).json({ message: 'Webhook event ignored' });
     }
 
-    return res.status(200).json({ 
-        message: 'Webhook processed' 
+    if (!data.reference) {
+      return res.status(400).json({ message: 'Payment reference is missing' });
+    }
+
+    const virtualAccount = data.virtual_bank_account_details?.virtual_bank_account;
+    const accountConditions = [];
+    if (virtualAccount?.account_reference) {
+      accountConditions.push({ 'virtualAccount.accountReference': virtualAccount.account_reference });
+    }
+    if (virtualAccount?.account_number) {
+      accountConditions.push({ 'virtualAccount.accountNumber': virtualAccount.account_number });
+    }
+    if (accountConditions.length === 0) {
+      return res.status(400).json({ message: 'Virtual account details are missing' });
+    }
+
+    const amountInKobo = Math.round(Number(data.amount) * 100);
+    if (!Number.isFinite(amountInKobo) || amountInKobo <= 0) {
+      return res.status(400).json({ message: 'Invalid funding amount' });
+    }
+
+    const session = await mongoose.startSession();
+    let alreadyProcessed = false;
+
+    try {
+      await session.withTransaction(async () => {
+        const existingTx = await Transaction.findOne({ reference: data.reference }).session(session);
+        if (existingTx) {
+          alreadyProcessed = true;
+          return;
+        }
+
+        const user = await User.findOne({ $or: accountConditions }).session(session);
+        if (!user) {
+          const error = new Error('User not found for virtual account');
+          error.code = 'VIRTUAL_ACCOUNT_USER_NOT_FOUND';
+          throw error;
+        }
+
+        const balanceBefore = user.walletBalance ?? Math.round((user.wallet || 0) * 100);
+        const balanceAfter = balanceBefore + amountInKobo;
+        const payer = data.virtual_bank_account_details?.payer_bank_account;
+
+        user.walletBalance = balanceAfter;
+        await user.save({ session });
+
+        await Transaction.create([{
+          userId: user._id,
+          reference: data.reference,
+          providerReference: data.payment_reference,
+          category: 'Funding',
+          flow: 'Credit',
+          amount: amountInKobo,
+          balanceBefore,
+          balanceAfter,
+          status: 'Success',
+          narration: data.narration || `Wallet funding from ${payer?.account_name || 'Bank Transfer'}`,
+          metaData: {
+            funding: {
+              channel: 'Virtual_Account',
+              senderName: payer?.account_name,
+              senderAccountNumber: payer?.account_number,
+              senderBankName: payer?.bank_name
+            }
+          }
+        }], { session });
+      });
+    } finally {
+      await session.endSession();
+    }
+
+    return res.status(200).json({
+      message: alreadyProcessed ? 'Already processed' : 'Webhook processed'
     });
   } catch (error) {
+    console.error('Kora payment webhook failed:', error.message);
     return res.status(500).json({ 
         message: error.message 
     });
