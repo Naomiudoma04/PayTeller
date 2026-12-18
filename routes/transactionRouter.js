@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { getWallet, getBanks, sendMoney, getAllTransactions, getOneTransaction, beneficiaries, addBeneficiary, updateBeneficiary, deleteBeneficiary, resolveAccount, paymentWebhook, fundWallet } = require('../controllers/transactionController');
+const { getWallet, getBanks, sendMoney, getAllTransactions, getOneTransaction, beneficiaries, addBeneficiary, updateBeneficiary, deleteBeneficiary, resolveAccount, paymentWebhook, fundWallet, addMoney } = require('../controllers/transactionController');
 const { authenticate } = require('../middleware/auth'); // Dev 1's JWT auth middleware
 const {
     sendMoneyValidator,
@@ -16,6 +16,7 @@ const {
 
 router.post('/webhooks/payment', paymentWebhook);
 router.post('/wallet/fund', authenticate, fundWallet);
+router.get('/wallet/add-money', authenticate, addMoney);
 router.get('/wallet', authenticate, getWallet);
 
 
