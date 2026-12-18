@@ -5,7 +5,7 @@ const bcrypt = require('bcrypt');
 const User = require('../models/userModel');
 const Transaction = require('../models/transactionModel');
 
-const KORA_BASE_URL = 'https://korapay.com';
+const KORA_BASE_URL = 'https://api.korapay.com/merchant/api/v1';
 const koraHeaders = {
   Authorization: `Bearer ${process.env.KORA_SECRET}`,
   'Content-Type': 'application/json'
@@ -160,8 +160,10 @@ exports.paymentWebhook = async (req, res) => {
 
   try {
     const signature = req.headers['x-korapay-signature'];
-    if (!signature || !data || !process.env.KORA_SECRET) {
-      return res.status(400).json({ message: 'Invalid webhook request' });
+    if (!data) return res.status(400).json({ message: 'Webhook data is missing' });
+    if (!signature) return res.status(401).json({ message: 'Kora signature is missing' });
+    if (!process.env.KORA_SECRET) {
+      return res.status(500).json({ message: 'KORA_SECRET is not configured' });
     }
 
     const hash = crypto
