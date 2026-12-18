@@ -117,89 +117,89 @@ exports.signup = async (req, res) => {
 
 
 // 2. Submit KYC
-exports.submitKYC = async (req, res) => {
-    try {
-        const { dob, stateResidence,residentialAddress,bvn,nin,gender} = req.body;
+// exports.submitKYC = async (req, res) => {
+//     try {
+//         const { dob, stateResidence,residentialAddress,bvn,nin,gender} = req.body;
 
-        if (!dob || !stateResidence || !residentialAddress || !gender) {
-            return res.status(400).json({
-                message: 'All required KYC fields must be provided'
-            });
-        }
+//         if (!dob || !stateResidence || !residentialAddress || !gender) {
+//             return res.status(400).json({
+//                 message: 'All required KYC fields must be provided'
+//             });
+//         }
 
-        // Require at least one identification number
-        if (!bvn && !nin) {
-            return res.status(400).json({
-                message: 'Please provide either your NIN or BVN'
-            });
-        }
+//         // Require at least one identification number
+//         if (!bvn && !nin) {
+//             return res.status(400).json({
+//                 message: 'Please provide either your NIN or BVN'
+//             });
+//         }
 
-        if (!['Male', 'Female'].includes(gender)) {
-            return res.status(400).json({
-                message: 'Invalid gender'
-            });
-        }
+//         if (!['Male', 'Female'].includes(gender)) {
+//             return res.status(400).json({
+//                 message: 'Invalid gender'
+//             });
+//         }
 
-        if (bvn && !/^\d{11}$/.test(bvn)) {
-            return res.status(400).json({
-                message: 'BVN must be exactly 11 digits'
-            });
-        }
+//         if (bvn && !/^\d{11}$/.test(bvn)) {
+//             return res.status(400).json({
+//                 message: 'BVN must be exactly 11 digits'
+//             });
+//         }
 
-        if (nin && !/^\d{11}$/.test(nin)) {
-            return res.status(400).json({
-                message: 'NIN must be exactly 11 digits'
-            });
-        }
+//         if (nin && !/^\d{11}$/.test(nin)) {
+//             return res.status(400).json({
+//                 message: 'NIN must be exactly 11 digits'
+//             });
+//         }
 
-        const user = await userModel.findById(req.user.id);
+//         const user = await userModel.findById(req.user.id);
 
-        if (!user) {
-            return res.status(404).json({
-                message: 'User not found'
-            });
-        }
+//         if (!user) {
+//             return res.status(404).json({
+//                 message: 'User not found'
+//             });
+//         }
 
-        if (user.isVerified) {
-            return res.status(400).json({
-                message: 'This signup KYC step has already been completed'
-            });
-        }
+//         if (user.isVerified) {
+//             return res.status(400).json({
+//                 message: 'This signup KYC step has already been completed'
+//             });
+//         }
 
-        if (user.kycStatus === 'Approved') {
-            return res.status(400).json({
-                message: 'Your KYC has already been approved'
-            });
-        }
+//         if (user.kycStatus === 'Approved') {
+//             return res.status(400).json({
+//                 message: 'Your KYC has already been approved'
+//             });
+//         }
 
-        user.dob = dob;
-        user.stateResidence = stateResidence;
-        user.residentialAddress = residentialAddress;
-        user.gender = gender;
+//         user.dob = dob;
+//         user.stateResidence = stateResidence;
+//         user.residentialAddress = residentialAddress;
+//         user.gender = gender;
 
-        if (bvn) {
-            user.bvn = bvn;
-        }
+//         if (bvn) {
+//             user.bvn = bvn;
+//         }
 
-        if (nin) {
-            user.nin = nin;
-        }
+//         if (nin) {
+//             user.nin = nin;
+//         }
 
-        user.kycStatus = 'Pending';
+//         user.kycStatus = 'Pending';
 
-        await user.save();
+//         await user.save();
 
-        res.status(200).json({
-            message: 'KYC information submitted successfully',
-            kycStatus: user.kycStatus
-        });
+//         res.status(200).json({
+//             message: 'KYC information submitted successfully',
+//             kycStatus: user.kycStatus
+//         });
 
-    } catch (error) {
-        res.status(500).json({
-            message: error.message
-        });
-    }
-};
+//     } catch (error) {
+//         res.status(500).json({
+//             message: error.message
+//         });
+//     }
+// };
 
 
 // 3. Verify Signup OTP

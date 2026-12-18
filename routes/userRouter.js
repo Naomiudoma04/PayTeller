@@ -26,7 +26,7 @@ const {
 router.post('/signup', validate(signupSchema), userController.signup);
 
 // 2. Submit KYC
-router.post('/submit-kyc', signupAuth, validate(submitKYCSchema), userController.submitKYC);
+// router.post('/submit-kyc', signupAuth, validate(submitKYCSchema), userController.submitKYC);
 
 // 3. Verify Signup OTP
 router.post('/verify-otp', validate(verifyOTPSchema), userController.verifyOTP);
