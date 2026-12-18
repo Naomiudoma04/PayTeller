@@ -17,7 +17,6 @@ exports.fundWallet = async (req, res) => {
     const user = await User.findById(req.user._id).select('+bvn +nin');
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    // If user already has a virtual account, return it immediately
     if (user.virtualAccount?.accountNumber) {
       return res.status(200).json({
         message: 'Transfer to your dedicated account to fund your wallet',
@@ -25,21 +24,30 @@ exports.fundWallet = async (req, res) => {
       });
     }
 
-    // Korapay requires BVN to create a virtual account
+
     if (!user.bvn) {
       return res.status(400).json({
         message: 'BVN is required before generating a funding bank account'
       });
     }
 
+    if (!/^\d{11}$/.test(user.bvn)) {
+      return res.status(400).json({
+        message: 'A valid 11-digit BVN is required before generating a funding bank account'
+      });
+    }
+
     const fullName = [user.firstName, user.lastName].filter(Boolean).join(' ');
     const accountReference = `VBA_${user._id}_${Date.now()}`;
+
+    const isTestKey = process.env.KORA_SECRET?.startsWith('sk_test_');
+    const bankCode = process.env.KORA_VIRTUAL_ACCOUNT_BANK_CODE || (isTestKey ? '000' : '035');
 
     const payload = {
       account_name: fullName,
       account_reference: accountReference,
       permanent: true,
-      bank_code: process.env.NODE_ENV === 'production' ? '035' : '000', // '000' for Korapay sandbox
+      bank_code: bankCode,
       customer: {
         name: fullName,
         email: user.email
@@ -71,8 +79,9 @@ exports.fundWallet = async (req, res) => {
       data: user.virtualAccount
     });
   } catch (error) {
-    return res.status(500).json({
-      message: error.response?.data?.message || error.message
+    return res.status(error.response?.status || 500).json({
+      message: error.response?.data?.message || error.message,
+      details: error.response?.data?.data || undefined
     });
   }
 };
@@ -102,7 +111,7 @@ exports.addMoney = async (req, res) => {
 exports.getWallet = async (req, res) => {
   try {
     const userId = req.user._id;
-    const user = await User.findById(userId).select('wallet currency');
+    const user = await User.findById(userId).select('walletBalance currency virtualAccount');
     if (!user) return res.status(404).json({
          message: 'User not found' 
         });
@@ -128,16 +137,17 @@ exports.getWallet = async (req, res) => {
     ]);
 
     const monthlySpendKobo = spendAgg[0]?.totalMonthlySpend || 0;
+    const walletBalance = user.walletBalance ?? Math.round((user.wallet || 0) * 100);
 
     return res.status(200).json({
       message: 'Wallet retrieved successfully',
       data: {
         currency: user.currency || 'NGN',
-        balance: user.wallet,
-        balanceInKobo: Math.round(user.wallet * 100),
+        balance: walletBalance / 100,
+        balanceInKobo: walletBalance,
         monthlySpend: monthlySpendKobo / 100,
         monthlySpendInKobo: monthlySpendKobo,
-        virtualAccount: null
+        virtualAccount: user.virtualAccount || null
       }
     });
   } catch (error) {
@@ -182,8 +192,12 @@ exports.paymentWebhook = async (req, res) => {
       }
 
       const amountInKobo = Math.round(Number(data.amount) * 100);
-      const balanceBefore = user.walletBalance;
-      user.walletBalance += amountInKobo;
+      if (!Number.isFinite(amountInKobo) || amountInKobo <= 0) {
+        return res.status(400).json({ message: 'Invalid funding amount' });
+      }
+
+      const balanceBefore = user.walletBalance ?? Math.round((user.wallet || 0) * 100);
+      user.walletBalance = balanceBefore + amountInKobo;
       const balanceAfter = user.walletBalance;
       const payer = data.virtual_bank_account_details?.payer_bank_account;
 
@@ -192,16 +206,16 @@ exports.paymentWebhook = async (req, res) => {
         userId: user._id,
         reference: data.reference,
         providerReference: data.payment_reference,
-        category: 'FUNDING',
-        flow: 'CREDIT',
+        category: 'Funding',
+        flow: 'Credit',
         amount: amountInKobo,
         balanceBefore,
         balanceAfter,
-        status: 'SUCCESS',
+        status: 'Success',
         narration: data.narration || `Wallet funding from ${payer?.account_name || 'Bank Transfer'}`,
-        metadata: {
+        metaData: {
           funding: {
-            channel: 'VIRTUAL_ACCOUNT',
+            channel: 'Virtual_Account',
             senderName: payer?.account_name,
             senderAccountNumber: payer?.account_number,
             senderBankName: payer?.bank_name

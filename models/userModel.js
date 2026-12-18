@@ -45,6 +45,12 @@ const userSchema = new mongoose.Schema({
         required: true,
         default: 0
     },
+    walletBalance: {
+        type: Number,
+        default: function () {
+            return Math.round((this.wallet || 0) * 100);
+        }
+    },
     currency: {
         type: String,
         required: true,
