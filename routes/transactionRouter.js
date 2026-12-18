@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { getWallet, addMoney, getBanks, sendMoney, getAllTransactions, getOneTransaction, beneficiaries, addBeneficiary, updateBeneficiary, deleteBeneficiary, resolveAccount, paymentWebhook } = require('../controllers/transactionController');
+const { getWallet, getBanks, sendMoney, getAllTransactions, getOneTransaction, beneficiaries, addBeneficiary, updateBeneficiary, deleteBeneficiary, resolveAccount, paymentWebhook, fundWallet } = require('../controllers/transactionController');
 const { authenticate } = require('../middleware/auth'); // Dev 1's JWT auth middleware
 const {
     sendMoneyValidator,
@@ -11,25 +11,26 @@ const {
     transactionQueryValidator
 } = require('../middleware/transactionValidator');
 
-// Webhook MUST be public (Korapay calls it without a user JWT)
+
+
+
 router.post('/webhooks/payment', paymentWebhook);
-
-// Protected user routes
+router.post('/wallet/fund', authenticate, fundWallet);
 router.get('/wallet', authenticate, getWallet);
-router.post('/wallet/fund', authenticate, addMoney);
 
-router.get('/banks', authenticate, getBanks);
+
+router.get('/allBanks', authenticate, getBanks);
 router.post('/transfers', authenticate, sendMoneyValidator, sendMoney);
 
-router.get('/transactions', authenticate, transactionQueryValidator, getAllTransactions);
+router.get('/getAllTransactions', authenticate, transactionQueryValidator, getAllTransactions);
 router.get('/transactions/:id', authenticate, getOneTransaction);
 
 router.post('/banks/resolve-account', authenticate, resolveAccountValidator, resolveAccount);
 
 
-router.get('/beneficiaries', authenticate, beneficiaries);
-router.post('/beneficiaries', authenticate, addBeneficiaryValidator, addBeneficiary);
-router.patch('/beneficiaries/:id', authenticate, objectIdParamsValidator, updateBeneficiaryValidator, updateBeneficiary);
-router.delete('/beneficiaries/:id', authenticate, objectIdParamsValidator, deleteBeneficiary);
+router.get('/getAllBeneficiaries', authenticate, beneficiaries);
+router.post('/createBeneficiaries', authenticate, addBeneficiaryValidator, addBeneficiary);
+router.patch('/updateBeneficiaries/:id', authenticate, objectIdParamsValidator, updateBeneficiaryValidator, updateBeneficiary);
+router.delete('/deleteBeneficiaries/:id', authenticate, objectIdParamsValidator, deleteBeneficiary);
 
 module.exports = router;
